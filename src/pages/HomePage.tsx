@@ -7,6 +7,7 @@ import TransactionSearch from '../components/TransactionSearch';
 import { formatMoney, formatDateHeader, getMonthStart, getMonthEnd } from '../utils/helpers';
 import type { Transaction } from '../types';
 import { isRefund, summarizeTransactions } from '../domain/transactionAccounting';
+import { buildRunningBalances } from '../domain/runningBalance';
 import type { AppRoute } from '../routing/hashRoute';
 
 export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
@@ -35,6 +36,9 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
   }, [currentLedger, transactions, selectedDate]);
 
   const summary = useMemo(() => summarizeTransactions(monthTransactions), [monthTransactions]);
+
+  // 每行显示「截至这笔」的本月结余，最上面那笔与顶部大数字同口径。
+  const runningBalances = useMemo(() => buildRunningBalances(monthTransactions), [monthTransactions]);
 
   const groupedTransactions = useMemo(() => {
     const groups: Record<string, Transaction[]> = {};
@@ -197,6 +201,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
                 <div className="surface-card overflow-hidden">
                   {group.transactions.map((transaction) => {
                     const category = categories.find((c) => c.id === transaction.categoryId);
+                    const runningBalance = runningBalances.get(transaction.id) ?? 0;
                     return (
                       <button
                         key={transaction.id}
@@ -215,19 +220,30 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
                             <div className="text-xs text-gray-400 truncate">{transaction.note}</div>
                           )}
                         </div>
-                        <div
-                          className={`font-semibold ${
-                            isRefund(transaction)
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : transaction.type === 'income'
-                              ? 'text-green-600 dark:text-green-400'
-                              : transaction.type === 'expense'
-                              ? 'text-red-500 dark:text-red-400'
-                              : 'text-blue-500 dark:text-blue-400'
-                          }`}
-                        >
-                          {transaction.type === 'income' ? '+' : transaction.type === 'expense' ? '-' : ''}
-                          {formatMoney(transaction.amount).replace('¥', '')}
+                        <div className="shrink-0 text-right">
+                          <div
+                            className={`font-semibold ${
+                              isRefund(transaction)
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : transaction.type === 'income'
+                                ? 'text-green-600 dark:text-green-400'
+                                : transaction.type === 'expense'
+                                ? 'text-red-500 dark:text-red-400'
+                                : 'text-blue-500 dark:text-blue-400'
+                            }`}
+                          >
+                            {transaction.type === 'income' ? '+' : transaction.type === 'expense' ? '-' : ''}
+                            {formatMoney(transaction.amount).replace('¥', '')}
+                          </div>
+                          <div
+                            className={`mt-0.5 text-[11px] tabular-nums ${
+                              runningBalance < 0
+                                ? 'text-rose-500 dark:text-rose-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            余额 {formatMoney(runningBalance)}
+                          </div>
                         </div>
                       </button>
                     );
