@@ -4,10 +4,11 @@ import { useApp } from '../context/AppContext';
 import { Icon } from '../components/Icon';
 import TransactionDetail from '../components/TransactionDetail';
 import TransactionSearch from '../components/TransactionSearch';
-import { formatMoney, formatDateHeader, getMonthStart, getMonthEnd } from '../utils/helpers';
+import { formatMoney, formatDateHeader, getMonthStart, getMonthEnd, getYearMonth } from '../utils/helpers';
 import type { Transaction } from '../types';
 import { isRefund, summarizeTransactions } from '../domain/transactionAccounting';
 import { buildRunningBalances } from '../domain/runningBalance';
+import { calculateDailyAllowance } from '../domain/dailyAllowance';
 import type { AppRoute } from '../routing/hashRoute';
 
 export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute) => void }) {
@@ -16,6 +17,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
     ledgers,
     transactions,
     categories,
+    budgets,
     isLoading,
     setCurrentLedger,
   } = useApp();
@@ -25,6 +27,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
   const [showLedgerSwitch, setShowLedgerSwitch] = useState(false);
   const [showMonthPicker, setShowMonthPicker] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [dailyDetailOpen, setDailyDetailOpen] = useState(false);
 
   const monthTransactions = useMemo(() => {
     if (!currentLedger) return [];
@@ -39,6 +42,19 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
 
   // 每行显示「截至这笔」的本月结余，最上面那笔与顶部大数字同口径。
   const runningBalances = useMemo(() => buildRunningBalances(monthTransactions), [monthTransactions]);
+
+  // 只有当月、且本月有「按天分配」的分类预算时才有值。
+  const dailyAllowance = useMemo(() => {
+    if (!currentLedger) return null;
+    return calculateDailyAllowance({
+      budgets,
+      transactions,
+      categories,
+      ledgerId: currentLedger.id,
+      yearMonth: getYearMonth(selectedDate.getTime()),
+      now: Date.now(),
+    });
+  }, [budgets, categories, currentLedger, selectedDate, transactions]);
 
   const groupedTransactions = useMemo(() => {
     const groups: Record<string, Transaction[]> = {};
@@ -145,6 +161,71 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
             </div>
           )}
         </div>
+
+        {dailyAllowance && (
+          <div className="mt-3 rounded-[1.25rem] border border-slate-100 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs text-slate-500 dark:text-slate-400">今日可花</div>
+                <div
+                  className={`mt-0.5 text-2xl font-bold tracking-tight ${
+                    dailyAllowance.dailyAmount > 0
+                      ? 'text-slate-900 dark:text-slate-50'
+                      : 'text-rose-500 dark:text-rose-400'
+                  }`}
+                >
+                  {formatMoney(dailyAllowance.dailyAmount)}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400">
+                  {dailyAllowance.availableAmount > 0
+                    ? `本月还剩 ${dailyAllowance.daysRemaining} 天 · 可用 ${formatMoney(dailyAllowance.availableAmount)} / 额度 ${formatMoney(dailyAllowance.totalBudgetAmount)}`
+                    : '本月额度已用完'}
+                </div>
+              </div>
+              {dailyAllowance.categories.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDailyDetailOpen((open) => !open)}
+                  aria-expanded={dailyDetailOpen}
+                  className="flex min-h-9 shrink-0 items-center gap-0.5 rounded-full bg-slate-100 px-3 text-xs font-medium text-slate-600 active:bg-slate-200 dark:bg-slate-700 dark:text-slate-300"
+                >
+                  {dailyDetailOpen ? '收起' : '分类'}
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${dailyDetailOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
+            </div>
+            {dailyDetailOpen && dailyAllowance.categories.length > 0 && (
+              <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-700">
+                {dailyAllowance.categories.map((item) => {
+                  const category = categories.find((candidate) => candidate.id === item.categoryId);
+                  return (
+                    <div key={item.categoryId} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="flex min-w-0 items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                        <Icon name={category?.icon ?? 'more-horizontal'} size={13} />
+                        <span className="truncate">{category?.name ?? '未分类'}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        <span
+                          className={
+                            item.dailyAmount > 0
+                              ? 'font-semibold text-slate-800 dark:text-slate-100'
+                              : 'font-semibold text-rose-500 dark:text-rose-400'
+                          }
+                        >
+                          今日 {formatMoney(item.dailyAmount)}
+                        </span>
+                        <span className="ml-2 text-slate-400">剩余 {formatMoney(item.availableAmount)}</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       <section aria-label="快捷功能" className="grid grid-cols-4 gap-2 px-4 py-3">

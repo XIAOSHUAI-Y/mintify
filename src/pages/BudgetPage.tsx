@@ -1004,6 +1004,7 @@ function BudgetForm({
   const [amount, setAmount] = useState(budget ? String(budget.amount) : '');
   const [categoryId, setCategoryId] = useState(budget?.categoryId || categories[0]?.id || '');
   const [categorySelectOpen, setCategorySelectOpen] = useState(false);
+  const [dailyAllocation, setDailyAllocation] = useState(Boolean(budget?.dailyAllocation));
   const isOverall = budgetType === 'overall';
   const selectedCategory = useMemo(
     () => categories.find((category) => category.id === categoryId) || categories[0],
@@ -1084,6 +1085,7 @@ function BudgetForm({
       period: 'monthly',
       yearMonth,
       includeOverall: isOverall,
+      dailyAllocation: isOverall ? undefined : dailyAllocation,
       createdAt: budget?.createdAt || Date.now(),
     });
   };
@@ -1237,6 +1239,25 @@ function BudgetForm({
                 />
               </button>
             </Popover>
+
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 dark:border-slate-700">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-slate-800 dark:text-slate-100">按天分配</div>
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  剩余额度按剩余天数均摊，没花完的自动滚到第二天
+                </div>
+              </div>
+              <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  aria-label="按天分配"
+                  checked={dailyAllocation}
+                  onChange={(e) => setDailyAllocation(e.target.checked)}
+                  className="peer sr-only"
+                />
+                <div className="h-6 w-11 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-slate-600" />
+              </label>
+            </div>
 
             <div className="mb-4 rounded-xl border border-amber-100 bg-amber-50/70 p-3 dark:border-amber-400/20 dark:bg-amber-400/10">
               <div className="flex items-center justify-between gap-3 text-sm">

@@ -94,6 +94,8 @@ export interface Budget {
   period: BudgetPeriod;
   yearMonth: string;
   includeOverall: boolean;
+  /** 分类预算是否按当月剩余天数均摊到每一天（首页「今日可花」）。总预算不使用。 */
+  dailyAllocation?: boolean;
   createdAt: number;
 }
 
