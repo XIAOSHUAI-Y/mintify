@@ -43,7 +43,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
   // 每行显示「截至这笔」的本月结余，最上面那笔与顶部大数字同口径。
   const runningBalances = useMemo(() => buildRunningBalances(monthTransactions), [monthTransactions]);
 
-  // 只有当月、且本月有「按天分配」的分类预算时才有值。
+  // 只有当月、且有开了按天分配的分类预算时才有值。
   const dailyAllowance = useMemo(() => {
     if (!currentLedger) return null;
     return calculateDailyAllowance({
@@ -177,9 +177,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
                   {formatMoney(dailyAllowance.dailyAmount)}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  {dailyAllowance.availableAmount > 0
-                    ? `本月还剩 ${dailyAllowance.daysRemaining} 天 · 可用 ${formatMoney(dailyAllowance.availableAmount)} / 额度 ${formatMoney(dailyAllowance.totalBudgetAmount)}`
-                    : '本月额度已用完'}
+                  {`今日已花 ${formatMoney(dailyAllowance.spentTodayAmount)} · 本月还剩 ${dailyAllowance.daysRemaining} 天`}
                 </div>
               </div>
               {dailyAllowance.categories.length > 0 && (
@@ -217,7 +215,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
                         >
                           今日 {formatMoney(item.dailyAmount)}
                         </span>
-                        <span className="ml-2 text-slate-400">剩余 {formatMoney(item.availableAmount)}</span>
+                        <span className="ml-2 text-slate-400">本月剩余 {formatMoney(item.availableAmount)}</span>
                       </span>
                     </div>
                   );
