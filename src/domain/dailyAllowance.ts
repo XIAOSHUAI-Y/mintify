@@ -6,28 +6,26 @@ import { isRefund } from './transactionAccounting';
 export interface CategoryDailyAllowance {
   categoryId: string;
   budgetAmount: number;
-  /** 今天之前（不含今天）该分类已花。 */
-  spentBeforeToday: number;
+  /** 本月截至今天（含今天）该分类已花。 */
+  spentAmount: number;
   /** 今天该分类已花，退款算负数。 */
   spentToday: number;
-  /** 本月还剩多少：预算 − 今天之前 − 今天。 */
+  /** 本月还剩多少：预算 − 本月已花。 */
   availableAmount: number;
-  /** 今天这一天的额度 = (预算 − 今天之前已花) ÷ 剩余天数。 */
+  /** 每天的平均额度 = 预算 ÷ 当月天数。 */
   dailyQuota: number;
-  /** 今天还能花 = 日额度 − 今天已花，花超了是负数。 */
+  /** 今天还能花 = 日额度 × 今天几号 − 本月已花，花超了是负数。 */
   dailyAmount: number;
 }
 
 export interface DailyAllowance {
   yearMonth: string;
   daysInMonth: number;
-  /** 含今天。 */
-  daysRemaining: number;
-  /** 参与按天分配的分类预算合计。 */
+  /** 今天是几号（当月的第几天）。 */
+  dayOfMonth: number;
   totalBudgetAmount: number;
-  /** 今天已花合计。 */
+  spentAmount: number;
   spentTodayAmount: number;
-  /** 本月还剩合计。 */
   availableAmount: number;
   /** 今天还能花的总金额 = 各分类今日可花之和。 */
   dailyAmount: number;
@@ -44,12 +42,10 @@ interface CalculateDailyAllowanceOptions {
   now: number;
 }
 
-const perDay = (amount: number, daysRemaining: number) => (amount > 0 ? amount / daysRemaining : 0);
-
 /**
  * 把某个时间段内的净支出按分类汇总：支出记正，退款冲减被退回的那笔支出的分类。
  * 与 getNetSpendingByCategory 同口径，区别是按时间区间而不是整月汇总；
- * 这里不做「不低于 0」的钳制——否则今天退回的退款没法算回到今天的额度里。
+ * 这里不做「不低于 0」的钳制——否则退款没法算回到额度里。
  */
 function sumNetSpending(
   transactions: Transaction[],
@@ -78,10 +74,9 @@ function sumNetSpending(
 }
 
 /**
- * 把「打开了按天分配」的分类预算摊到剩下的每一天上：
- * 日额度 =（该分类预算 − 今天之前已花）÷ 剩余天数（含今天），
- * 今日可花 = 日额度 − 今天已花——今天每花一笔就 1:1 往下掉，
- * 前几天没花完的额度会抬高后面的日额度（结转）。
+ * 每个分类每天的平均额度 = 预算 ÷ 当月天数；
+ * 到第 N 天为止，额度累计就是「日额度 × N」，减去这 N 天实际花掉的，
+ * 剩下的就是今天还能花的——昨天没花完的自动留在里面，昨天超支的自动扣掉。
  * 首页「今日可花」总额 = 各分类今日可花之和；总预算不参与。
  */
 export function calculateDailyAllowance({
@@ -111,45 +106,38 @@ export function calculateDailyAllowance({
   if (categoryBudgetById.size === 0) return null;
 
   const daysInMonth = new Date(year, month, 0).getDate();
-  const daysRemaining = daysInMonth - today.getDate() + 1;
+  const dayOfMonth = today.getDate();
   const monthStart = new Date(year, month - 1, 1).getTime();
-  const monthEnd = new Date(year, month, 0, 23, 59, 59, 999).getTime();
-  const todayStart = new Date(year, month - 1, today.getDate()).getTime();
-  const todayEnd = new Date(year, month - 1, today.getDate(), 23, 59, 59, 999).getTime();
+  const todayStart = new Date(year, month - 1, dayOfMonth).getTime();
+  const todayEnd = new Date(year, month - 1, dayOfMonth, 23, 59, 59, 999).getTime();
 
   const ledgerTransactions = transactions.filter((transaction) => transaction.ledgerId === ledgerId);
-  const monthSpending = sumNetSpending(ledgerTransactions, monthStart, monthEnd);
+  // 本月截至今天（含今天）的净支出：未来日期的流水不算进来。
+  const monthToDateSpending = sumNetSpending(ledgerTransactions, monthStart, todayEnd);
   const todaySpending = sumNetSpending(ledgerTransactions, todayStart, todayEnd);
-  const beforeTodaySpending = new Map<string, number>();
-  for (const [categoryId, amount] of monthSpending) {
-    const before = amount - (todaySpending.get(categoryId) ?? 0);
-    if (before > 0) beforeTodaySpending.set(categoryId, before);
-  }
-
-  const rolledMonth = rollUpSpending(monthSpending, categories);
-  const rolledBefore = rollUpSpending(beforeTodaySpending, categories);
-  const rolledToday = rollUpSpending(new Map(todaySpending), categories);
+  const rolledMonthToDate = rollUpSpending(monthToDateSpending, categories);
+  const rolledToday = rollUpSpending(todaySpending, categories);
 
   const allowances: CategoryDailyAllowance[] = [...categoryBudgetById].map(([categoryId, budgetAmount]) => {
-    const spentBeforeToday = getBudgetSpentAmount(categoryId, beforeTodaySpending, rolledBefore);
-    const spentToday = getBudgetSpentAmount(categoryId, todaySpending, rolledToday);
-    const dailyQuota = perDay(budgetAmount - spentBeforeToday, daysRemaining);
+    const spentAmount = getBudgetSpentAmount(categoryId, monthToDateSpending, rolledMonthToDate);
+    const dailyQuota = budgetAmount / daysInMonth;
     return {
       categoryId,
       budgetAmount,
-      spentBeforeToday,
-      spentToday,
-      availableAmount: budgetAmount - getBudgetSpentAmount(categoryId, monthSpending, rolledMonth),
+      spentAmount,
+      spentToday: getBudgetSpentAmount(categoryId, todaySpending, rolledToday),
+      availableAmount: budgetAmount - spentAmount,
       dailyQuota,
-      dailyAmount: dailyQuota - spentToday,
+      dailyAmount: dailyQuota * dayOfMonth - spentAmount,
     };
   });
 
   return {
     yearMonth,
     daysInMonth,
-    daysRemaining,
+    dayOfMonth,
     totalBudgetAmount: allowances.reduce((sum, item) => sum + item.budgetAmount, 0),
+    spentAmount: allowances.reduce((sum, item) => sum + item.spentAmount, 0),
     spentTodayAmount: allowances.reduce((sum, item) => sum + item.spentToday, 0),
     availableAmount: allowances.reduce((sum, item) => sum + item.availableAmount, 0),
     dailyAmount: allowances.reduce((sum, item) => sum + item.dailyAmount, 0),

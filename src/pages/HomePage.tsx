@@ -177,7 +177,7 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
                   {formatMoney(dailyAllowance.dailyAmount)}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  {`今日已花 ${formatMoney(dailyAllowance.spentTodayAmount)} · 本月还剩 ${dailyAllowance.daysRemaining} 天`}
+                  {`今日已花 ${formatMoney(dailyAllowance.spentTodayAmount)} · 本月第 ${dailyAllowance.dayOfMonth} 天`}
                 </div>
               </div>
               {dailyAllowance.categories.length > 0 && (
