@@ -288,13 +288,13 @@ export default function HomePage({ onNavigate }: { onNavigate: (route: AppRoute)
                         className="flex min-h-16 w-full items-center gap-3 border-b border-slate-100 px-4 py-3 transition-colors last:border-0 active:bg-slate-50 dark:border-slate-700/50 dark:active:bg-slate-800"
                       >
                         <div
-                          className="w-10 h-10 rounded-full flex items-center justify-center text-white"
+                          className="h-10 w-10 shrink-0 rounded-full flex items-center justify-center text-white"
                           style={{ backgroundColor: category?.color || '#9CA3AF' }}
                         >
                           <Icon name={category?.icon || 'more-horizontal'} size={18} />
                         </div>
-                        <div className="flex-1 text-left">
-                          <div className="font-medium dark:text-slate-100">{isRefund(transaction) ? '退款' : category?.name || '未分类'}</div>
+                        <div className="min-w-0 flex-1 text-left">
+                          <div className="truncate font-medium dark:text-slate-100">{isRefund(transaction) ? '退款' : category?.name || '未分类'}</div>
                           {transaction.note && (
                             <div className="text-xs text-gray-400 truncate">{transaction.note}</div>
                           )}
